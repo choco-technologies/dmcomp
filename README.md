@@ -10,7 +10,7 @@ so that the host tools and the target run the very same implementation.
 * **Encoder** (`dmcomp_deflate_ws`, `dmcomp_deflate`) – hash chains, lazy matching, nine levels, length limited Huffman
   codes; every block is written as the smallest of stored / fixed / dynamic. ~330 kB of work memory, which
   `dmcomp_deflate_ws` takes from the caller (the library allocates nothing and needs no standard library: a module gives it
-  memory from its own heap) and `dmcomp_deflate` from `malloc` (the host: `todmfc`, the build).
+  memory from its own heap) and `dmcomp_deflate` from `malloc` (the host: `todmfc`, the build; it is a file of its own, so a link that does not call it has no reference to `malloc`).
   `-DDMCOMP_BUILD_MALLOC=OFF` leaves `dmcomp_deflate` out, `-DDMCOMP_BUILD_ENCODER=OFF` the whole encoder.
 * The streams are **plain DEFLATE** (no zlib or gzip wrapper – the sizes travel beside the data, e.g. in the DMFC
   header): zlib reads what `dmcomp_deflate` writes (`inflateInit2(..., -15)`) and `dmcomp_inflate` reads what zlib writes.

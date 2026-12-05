@@ -6,8 +6,8 @@
  * with lazy matching, then every block of up to DMCOMP_BLOCK_TOKENS tokens is written as the smallest of a stored,
  * a fixed-code and a dynamic-code block. The code lengths are length limited Huffman codes.
  *
- * It needs ~330 kB of work memory: dmcomp_deflate_ws() takes it from the caller (so the library allocates nothing and
- * needs no standard library), dmcomp_deflate() gets it from malloc (unless DMCOMP_NO_MALLOC).
+ * It needs ~330 kB of work memory: dmcomp_deflate_ws() takes it from the caller (so this file allocates nothing and
+ * needs no standard library); dmcomp_deflate(), with malloc, is in dmcomp_deflate_malloc.c.
  * Everything the format needs is here, nothing of the decoder is.
  */
 #include <stddef.h>
@@ -15,9 +15,6 @@
 #include <string.h>
 #include "dmcomp.h"
 #include "dmcomp_tables.h"
-#ifndef DMCOMP_NO_MALLOC
-#   include <stdlib.h>
-#endif
 
 #define WINDOW_SIZE         32768u
 #define WINDOW_MASK         (WINDOW_SIZE - 1u)
@@ -783,21 +780,3 @@ int dmcomp_deflate_ws( const void* src, size_t src_size, void* dst, size_t dst_c
     }
     return result;
 }
-
-#ifndef DMCOMP_NO_MALLOC
-
-int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level )
-{
-    void* workspace = malloc( dmcomp_deflate_workspace_size() );
-    int   result;
-
-    if( workspace == NULL )
-    {
-        return out_size == NULL ? DMCOMP_ERR_PARAM : DMCOMP_ERR_MEMORY;
-    }
-    result = dmcomp_deflate_ws( src, src_size, dst, dst_capacity, out_size, level, workspace );
-    free( workspace );
-    return result;
-}
-
-#endif /* DMCOMP_NO_MALLOC */
