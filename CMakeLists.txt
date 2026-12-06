@@ -10,7 +10,7 @@ else()
     set(DMCOMP_IS_TOP_LEVEL OFF)
 endif()
 
-option(DMCOMP_BUILD_ENCODER "Build the encoder (dmcomp_deflate, needs a heap); OFF: the decoder only" ON)
+option(DMCOMP_BUILD_ENCODER "Build the encoder (dmcomp_deflate_ws, ~330 kB of work memory); OFF: the decoder only" ON)
 option(DMCOMP_BUILD_TESTS   "Build the tests"                                   ${DMCOMP_IS_TOP_LEVEL})
 option(DMCOMP_BUILD_TOOLS   "Build the command line tool"                       ${DMCOMP_IS_TOP_LEVEL})
 option(DMCOMP_WITH_ZLIB     "Test against zlib when it is installed"            ON)
@@ -33,7 +33,7 @@ add_library(dmcomp STATIC
     src/dmcomp_strerror.c
 )
 if(DMCOMP_BUILD_ENCODER)
-    target_sources(dmcomp PRIVATE src/dmcomp_deflate.c)
+    target_sources(dmcomp PRIVATE src/dmcomp_deflate.c src/dmcomp_alloc.c)
 else()
     target_compile_definitions(dmcomp PUBLIC DMCOMP_NO_ENCODER)
 endif()

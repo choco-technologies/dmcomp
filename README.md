@@ -7,9 +7,11 @@ so that the host tools and the target run the very same implementation.
   nothing but `<stddef.h>`, `<stdint.h>` and `memcpy`. The output buffer is the window. The tables of the Huffman codes
   (~2.9 kB) are on the stack in `dmcomp_inflate`, or in memory of the caller's choice in `dmcomp_inflate_ws` (then the
   stack of the decoder is 192 B) – use that one in a thread with a small stack.
-* **Encoder** (`dmcomp_deflate`) – for the host (`todmfc`, the build). Hash chains, lazy matching, nine levels, length
-  limited Huffman codes; every block is written as the smallest of stored / fixed / dynamic. ~330 kB of work memory.
-  `-DDMCOMP_BUILD_ENCODER=OFF` leaves it out.
+* **Encoder** (`dmcomp_deflate`, `dmcomp_deflate_ws`) – hash chains, lazy matching, nine levels, length limited Huffman
+  codes; every block is written as the smallest of stored / fixed / dynamic. ~330 kB of work memory: `dmcomp_deflate_ws`
+  takes it from the caller, `dmcomp_deflate` from `dmcomp_malloc()` / `dmcomp_free()`, which are weak (`malloc` and `free`):
+  a system with a heap of its own defines the two and its functions are used (DMOD: `Dmod_Malloc`).
+  `-DDMCOMP_BUILD_ENCODER=OFF` leaves the encoder out.
 * The streams are **plain DEFLATE** (no zlib or gzip wrapper – the sizes travel beside the data, e.g. in the DMFC
   header): zlib reads what `dmcomp_deflate` writes (`inflateInit2(..., -15)`) and `dmcomp_inflate` reads what zlib writes.
 
@@ -45,6 +47,10 @@ result = dmcomp_inflate( packed, packed_size, out, size, &out_size );
 // ...or with the tables not on the stack (a thread with a small one)
 void* workspace = malloc( dmcomp_inflate_workspace_size() );
 result = dmcomp_inflate_ws( packed, packed_size, out, size, &out_size, workspace );
+
+// The encoder with the memory of the caller (no malloc inside the library)
+void* encoder_memory = my_alloc( dmcomp_deflate_workspace_size() );
+result = dmcomp_deflate_ws( data, size, packed, bound, &packed_size, 9, encoder_memory );
 if( result != DMCOMP_OK ) log( "%s", dmcomp_strerror( result ) );
 ```
 

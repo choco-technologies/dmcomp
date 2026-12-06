@@ -9,8 +9,9 @@
  *  - the decoder (dmcomp_inflate) is small, needs no heap and no libc beyond <stddef.h>/<stdint.h>/<string.h>; its
  *    state is a few kB on the stack (see DMCOMP_LIT_FAST_BITS / DMCOMP_DIST_FAST_BITS) and the output buffer is the
  *    window - nothing is copied around;
- *  - the encoder (dmcomp_deflate) is meant for the host: it allocates ~330 kB for the hash chains. Build the library
- *    with DMCOMP_NO_ENCODER (CMake: -DDMCOMP_BUILD_ENCODER=OFF) to leave it out.
+ *  - the encoder needs ~330 kB for the hash chains: dmcomp_deflate_ws() takes them from the caller, dmcomp_deflate() from
+ *    dmcomp_malloc() (malloc, or what the program defines in its place). Build the library with DMCOMP_NO_ENCODER (CMake:
+ *    -DDMCOMP_BUILD_ENCODER=OFF) to leave the encoder out.
  *
  * The streams are plain DEFLATE: zlib/gzip tools read what dmcomp_deflate writes (inflateInit2 with -15) and
  * dmcomp_inflate reads what they write.
@@ -93,10 +94,15 @@ const char* dmcomp_strerror( int result );
 size_t dmcomp_deflate_bound( size_t src_size );
 
 /**
- * @brief Compress data to a raw DEFLATE stream
+ * @brief Size of the work memory of the encoder (the hash chains, the tokens and the statistics): ~330 kB
+ */
+size_t dmcomp_deflate_workspace_size( void );
+
+/**
+ * @brief Compress data to a raw DEFLATE stream, with the work memory given by the caller
  *
  * Distances up to 32767 bytes are used. The result is the smallest of stored, fixed and dynamic Huffman codes for
- * every block.
+ * every block. The library allocates nothing: give it memory from the heap you want it charged to.
  *
  * @param src           Data to compress
  * @param src_size      Size of the data (up to ~4 GB)
@@ -104,10 +110,28 @@ size_t dmcomp_deflate_bound( size_t src_size );
  * @param dst_capacity  Size of the output buffer (dmcomp_deflate_bound() is always enough)
  * @param out_size      Receives the size of the compressed data (may not be NULL)
  * @param level         0: stored, 1 (fastest) .. 9 (smallest); out of range: DMCOMP_LEVEL_DEFAULT (negative) or 9
+ * @param workspace     dmcomp_deflate_workspace_size() bytes, aligned for a pointer (what malloc returns is); not used after the call
+ *
+ * @return DMCOMP_OK or an error (DMCOMP_ERR_OVERFLOW, DMCOMP_ERR_PARAM - also for a NULL or misaligned workspace)
+ */
+int dmcomp_deflate_ws( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level,
+                       void* workspace );
+
+/**
+ * @brief dmcomp_deflate_ws() with the work memory from dmcomp_malloc()
  *
  * @return DMCOMP_OK or an error (DMCOMP_ERR_OVERFLOW, DMCOMP_ERR_MEMORY, DMCOMP_ERR_PARAM)
  */
 int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level );
+
+/**
+ * @brief The memory of dmcomp_deflate(): dmcomp_deflate_workspace_size() bytes, freed before it returns
+ *
+ * The library defines them as weak, with malloc and free (dmcomp_alloc.c). A program that has a heap of its own defines
+ * both functions, and its definitions are the ones used.
+ */
+void* dmcomp_malloc( size_t size );
+void  dmcomp_free( void* memory );
 
 #endif /* DMCOMP_NO_ENCODER */
 

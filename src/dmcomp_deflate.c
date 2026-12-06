@@ -6,17 +6,15 @@
  * with lazy matching, then every block of up to DMCOMP_BLOCK_TOKENS tokens is written as the smallest of a stored,
  * a fixed-code and a dynamic-code block. The code lengths are length limited Huffman codes.
  *
- * It is a tool for the host: ~330 kB of work memory. Everything the format needs is here, nothing of the decoder is.
+ * It needs ~330 kB of work memory: dmcomp_deflate_ws() takes it from the caller, dmcomp_deflate() gets it from
+ * dmcomp_malloc() (malloc, unless the program defines its own: see dmcomp_alloc.c).
+ * Everything the format needs is here, nothing of the decoder is.
  */
-#include <stdlib.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 #include "dmcomp.h"
 #include "dmcomp_tables.h"
-
-#ifndef DMCOMP_MALLOC
-#   define DMCOMP_MALLOC    malloc
-#   define DMCOMP_FREE      free
-#endif
 
 #define WINDOW_SIZE         32768u
 #define WINDOW_MASK         (WINDOW_SIZE - 1u)
@@ -367,6 +365,9 @@ typedef struct
     uint32_t        prev[WINDOW_SIZE];              //!< Older position (+1) with the same hash, by position
     uint32_t        tokens[BLOCK_TOKENS];           //!< A literal: its value; a match: (length << 16) | distance
 } encoder_t;
+
+typedef struct { char c; encoder_t e; } encoder_align_t;
+#define ENCODER_ALIGN   offsetof( encoder_align_t, e )  // The alignment the workspace needs (what malloc returns is)
 
 #define DIST_CODE( e, d )   ((e)->dcode[(d) < 256u ? (d) : 256u + ((d) >> 7)])
 
@@ -723,13 +724,19 @@ size_t dmcomp_deflate_bound( size_t src_size )
     return src_size + 6 * (src_size / BLOCK_TOKENS + 2) + 16;
 }
 
-int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level )
+size_t dmcomp_deflate_workspace_size( void )
 {
-    encoder_t*  e;
+    return sizeof(encoder_t);
+}
+
+int dmcomp_deflate_ws( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level,
+                       void* workspace )
+{
+    encoder_t*  e = (encoder_t*)workspace;
     int         result;
 
     if( out_size == NULL || (src == NULL && src_size != 0) || (dst == NULL && dst_capacity != 0) ||
-        src_size > MAX_INPUT )
+        src_size > MAX_INPUT || workspace == NULL || ((uintptr_t)workspace % ENCODER_ALIGN) != 0 )
     {
         return DMCOMP_ERR_PARAM;
     }
@@ -744,11 +751,6 @@ int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capa
         level = 9;
     }
 
-    e = (encoder_t*)DMCOMP_MALLOC( sizeof(encoder_t) );
-    if( e == NULL )
-    {
-        return DMCOMP_ERR_MEMORY;
-    }
     memset( e, 0, offsetof( encoder_t, prev ) );    // The chains (prev) and the tokens are written before they are read
     e->in      = (const uint8_t*)src;
     e->n       = src_size;
@@ -776,6 +778,19 @@ int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capa
     {
         *out_size = (size_t)(e->w.p - e->w.start);
     }
-    DMCOMP_FREE( e );
+    return result;
+}
+
+int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level )
+{
+    void* workspace = dmcomp_malloc( dmcomp_deflate_workspace_size() );
+    int   result;
+
+    if( workspace == NULL )
+    {
+        return out_size == NULL ? DMCOMP_ERR_PARAM : DMCOMP_ERR_MEMORY;
+    }
+    result = dmcomp_deflate_ws( src, src_size, dst, dst_capacity, out_size, level, workspace );
+    dmcomp_free( workspace );
     return result;
 }

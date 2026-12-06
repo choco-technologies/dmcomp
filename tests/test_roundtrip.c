@@ -286,8 +286,74 @@ static void test_deterministic( void )
     free( a ); free( b ); free( data );
 }
 
+// The program's own memory for dmcomp_deflate(): these definitions win over the weak ones of the library
+static size_t g_allocs, g_frees, g_alloc_size;
+
+void* dmcomp_malloc( size_t size )
+{
+    g_allocs++;
+    g_alloc_size = size;
+    return malloc( size );
+}
+
+void dmcomp_free( void* memory )
+{
+    g_frees++;
+    free( memory );
+}
+
+static void test_own_allocator( void )
+{
+    uint8_t in[100] = { 0 }, out[256], back[100];
+    size_t size = 0, got = 0;
+
+    CHECK_EQ( dmcomp_deflate( in, sizeof(in), out, sizeof(out), &size, 6 ), DMCOMP_OK );
+    CHECK_EQ( g_allocs, 1u );
+    CHECK_EQ( g_frees, 1u );
+    CHECK_EQ( g_alloc_size, dmcomp_deflate_workspace_size() );
+    CHECK_EQ( dmcomp_inflate( out, size, back, sizeof(back), &got ), DMCOMP_OK );
+    CHECK_EQ( got, sizeof(in) );
+    // dmcomp_deflate_ws() does not allocate
+    {
+        void* workspace = malloc( dmcomp_deflate_workspace_size() );
+        CHECK_EQ( dmcomp_deflate_ws( in, sizeof(in), out, sizeof(out), &size, 6, workspace ), DMCOMP_OK );
+        CHECK_EQ( g_allocs, 1u );
+        free( workspace );
+    }
+}
+
+static void test_workspace_variant( void )
+{
+    // dmcomp_deflate_ws() with the memory of the caller: the same output as dmcomp_deflate(), the workspace used twice,
+    // and the parameters checked
+    size_t size = 70000, a_size = 0, b_size = 0, ws_size = dmcomp_deflate_workspace_size();
+    uint8_t* data = (uint8_t*)malloc( size );
+    uint8_t* a = (uint8_t*)malloc( dmcomp_deflate_bound( size ) );
+    uint8_t* b = (uint8_t*)malloc( dmcomp_deflate_bound( size ) );
+    uint8_t* workspace = (uint8_t*)malloc( ws_size );
+    uint8_t  in[4] = { 1, 2, 3, 4 }, out[32];
+
+    CHECK( ws_size > 300u * 1024u && ws_size < 400u * 1024u );
+    rng_seed( 9 );
+    fill_data( DATA_MIXED, data, size );
+    CHECK_EQ( dmcomp_deflate( data, size, a, dmcomp_deflate_bound( size ), &a_size, 6 ), DMCOMP_OK );
+    CHECK_EQ( dmcomp_deflate_ws( data, size, b, dmcomp_deflate_bound( size ), &b_size, 6, workspace ), DMCOMP_OK );
+    CHECK_EQ( a_size, b_size );
+    CHECK( memcmp( a, b, a_size ) == 0 );
+    CHECK_EQ( dmcomp_deflate_ws( data, size, b, dmcomp_deflate_bound( size ), &b_size, 6, workspace ), DMCOMP_OK );
+    CHECK_EQ( a_size, b_size );
+    CHECK( memcmp( a, b, a_size ) == 0 );
+
+    CHECK_EQ( dmcomp_deflate_ws( in, sizeof(in), out, sizeof(out), &b_size, 6, NULL ), DMCOMP_ERR_PARAM );
+    CHECK_EQ( dmcomp_deflate_ws( in, sizeof(in), out, sizeof(out), &b_size, 6, workspace + 1 ), DMCOMP_ERR_PARAM );
+    CHECK_EQ( dmcomp_deflate_ws( in, sizeof(in), out, sizeof(out), NULL, 6, workspace ), DMCOMP_ERR_PARAM );
+    free( workspace ); free( a ); free( b ); free( data );
+}
+
 int main( void )
 {
+    RUN( test_own_allocator );      // First: it counts the calls
+    RUN( test_workspace_variant );
     RUN( test_parameters );
     RUN( test_deterministic );
     RUN( test_output_buffer_size );
