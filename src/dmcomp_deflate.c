@@ -6,8 +6,8 @@
  * with lazy matching, then every block of up to DMCOMP_BLOCK_TOKENS tokens is written as the smallest of a stored,
  * a fixed-code and a dynamic-code block. The code lengths are length limited Huffman codes.
  *
- * It needs ~330 kB of work memory: dmcomp_deflate_ws() takes it from the caller (so this file allocates nothing and
- * needs no standard library); dmcomp_deflate(), with malloc, is in dmcomp_deflate_malloc.c.
+ * It needs ~330 kB of work memory: dmcomp_deflate_ws() takes it from the caller, dmcomp_deflate() gets it from
+ * dmcomp_malloc() (malloc, unless the program defines its own: see dmcomp_alloc.c).
  * Everything the format needs is here, nothing of the decoder is.
  */
 #include <stddef.h>
@@ -778,5 +778,19 @@ int dmcomp_deflate_ws( const void* src, size_t src_size, void* dst, size_t dst_c
     {
         *out_size = (size_t)(e->w.p - e->w.start);
     }
+    return result;
+}
+
+int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level )
+{
+    void* workspace = dmcomp_malloc( dmcomp_deflate_workspace_size() );
+    int   result;
+
+    if( workspace == NULL )
+    {
+        return out_size == NULL ? DMCOMP_ERR_PARAM : DMCOMP_ERR_MEMORY;
+    }
+    result = dmcomp_deflate_ws( src, src_size, dst, dst_capacity, out_size, level, workspace );
+    dmcomp_free( workspace );
     return result;
 }

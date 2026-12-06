@@ -7,11 +7,11 @@ so that the host tools and the target run the very same implementation.
   nothing but `<stddef.h>`, `<stdint.h>` and `memcpy`. The output buffer is the window. The tables of the Huffman codes
   (~2.9 kB) are on the stack in `dmcomp_inflate`, or in memory of the caller's choice in `dmcomp_inflate_ws` (then the
   stack of the decoder is 192 B) – use that one in a thread with a small stack.
-* **Encoder** (`dmcomp_deflate_ws`, `dmcomp_deflate`) – hash chains, lazy matching, nine levels, length limited Huffman
-  codes; every block is written as the smallest of stored / fixed / dynamic. ~330 kB of work memory, which
-  `dmcomp_deflate_ws` takes from the caller (the library allocates nothing and needs no standard library: a module gives it
-  memory from its own heap) and `dmcomp_deflate` from `malloc` (the host: `todmfc`, the build; it is a file of its own, so a link that does not call it has no reference to `malloc`).
-  `-DDMCOMP_BUILD_MALLOC=OFF` leaves `dmcomp_deflate` out, `-DDMCOMP_BUILD_ENCODER=OFF` the whole encoder.
+* **Encoder** (`dmcomp_deflate`, `dmcomp_deflate_ws`) – hash chains, lazy matching, nine levels, length limited Huffman
+  codes; every block is written as the smallest of stored / fixed / dynamic. ~330 kB of work memory: `dmcomp_deflate_ws`
+  takes it from the caller, `dmcomp_deflate` from `dmcomp_malloc()` / `dmcomp_free()`, which are weak (`malloc` and `free`):
+  a system with a heap of its own defines the two and its functions are used (DMOD: `Dmod_Malloc`).
+  `-DDMCOMP_BUILD_ENCODER=OFF` leaves the encoder out.
 * The streams are **plain DEFLATE** (no zlib or gzip wrapper – the sizes travel beside the data, e.g. in the DMFC
   header): zlib reads what `dmcomp_deflate` writes (`inflateInit2(..., -15)`) and `dmcomp_inflate` reads what zlib writes.
 
@@ -71,7 +71,7 @@ ctest --test-dir build --output-on-failure
 build/dmcomp_tool t -l 9 file...        # sizes after compression, with a round trip check
 ```
 
-Options: `DMCOMP_BUILD_ENCODER` (ON), `DMCOMP_BUILD_MALLOC` (ON), `DMCOMP_BUILD_TESTS`, `DMCOMP_BUILD_TOOLS`, `DMCOMP_WITH_ZLIB` (ON: test against zlib
+Options: `DMCOMP_BUILD_ENCODER` (ON), `DMCOMP_BUILD_TESTS`, `DMCOMP_BUILD_TOOLS`, `DMCOMP_WITH_ZLIB` (ON: test against zlib
 when it is installed), `DMCOMP_SANITIZE` (AddressSanitizer + UBSanitizer), `DMCOMP_WERROR`. To use it in another project:
 `add_subdirectory(dmcomp)` (or `FetchContent`) and link `dmcomp`; it is plain C99 and has no dependencies.
 

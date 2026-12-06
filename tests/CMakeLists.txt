@@ -14,7 +14,7 @@ function(dmcomp_add_test name)
 endfunction()
 
 # The Huffman code of the encoder, tested from the inside: its source is part of the test, so it is not linked to the library
-add_executable(test_huffman test_huffman.c)
+add_executable(test_huffman test_huffman.c ${PROJECT_SOURCE_DIR}/src/dmcomp_alloc.c)
 target_include_directories(test_huffman PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/include)
 if(DEFINED DMCOMP_SANITIZE_FLAGS)
     target_compile_options(test_huffman PRIVATE ${DMCOMP_SANITIZE_FLAGS})

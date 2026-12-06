@@ -9,9 +9,9 @@
  *  - the decoder (dmcomp_inflate) is small, needs no heap and no libc beyond <stddef.h>/<stdint.h>/<string.h>; its
  *    state is a few kB on the stack (see DMCOMP_LIT_FAST_BITS / DMCOMP_DIST_FAST_BITS) and the output buffer is the
  *    window - nothing is copied around;
- *  - the encoder needs ~330 kB for the hash chains: dmcomp_deflate_ws() takes them from the caller (the library allocates
- *    nothing), dmcomp_deflate() from malloc (build with DMCOMP_NO_MALLOC, CMake: -DDMCOMP_BUILD_MALLOC=OFF, to leave it
- *    out). Build the library with DMCOMP_NO_ENCODER (CMake: -DDMCOMP_BUILD_ENCODER=OFF) to leave the encoder out.
+ *  - the encoder needs ~330 kB for the hash chains: dmcomp_deflate_ws() takes them from the caller, dmcomp_deflate() from
+ *    dmcomp_malloc() (malloc, or what the program defines in its place). Build the library with DMCOMP_NO_ENCODER (CMake:
+ *    -DDMCOMP_BUILD_ENCODER=OFF) to leave the encoder out.
  *
  * The streams are plain DEFLATE: zlib/gzip tools read what dmcomp_deflate writes (inflateInit2 with -15) and
  * dmcomp_inflate reads what they write.
@@ -117,18 +117,21 @@ size_t dmcomp_deflate_workspace_size( void );
 int dmcomp_deflate_ws( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level,
                        void* workspace );
 
-#ifndef DMCOMP_NO_MALLOC
-
 /**
- * @brief dmcomp_deflate_ws() with the work memory from malloc()
- *
- * Not there with DMCOMP_NO_MALLOC (CMake: -DDMCOMP_BUILD_MALLOC=OFF): for a firmware without the standard library.
+ * @brief dmcomp_deflate_ws() with the work memory from dmcomp_malloc()
  *
  * @return DMCOMP_OK or an error (DMCOMP_ERR_OVERFLOW, DMCOMP_ERR_MEMORY, DMCOMP_ERR_PARAM)
  */
 int dmcomp_deflate( const void* src, size_t src_size, void* dst, size_t dst_capacity, size_t* out_size, int level );
 
-#endif /* DMCOMP_NO_MALLOC */
+/**
+ * @brief The memory of dmcomp_deflate(): dmcomp_deflate_workspace_size() bytes, freed before it returns
+ *
+ * The library defines them as weak, with malloc and free (dmcomp_alloc.c). A program that has a heap of its own defines
+ * both functions, and its definitions are the ones used.
+ */
+void* dmcomp_malloc( size_t size );
+void  dmcomp_free( void* memory );
 
 #endif /* DMCOMP_NO_ENCODER */
 
